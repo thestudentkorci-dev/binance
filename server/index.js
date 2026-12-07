@@ -130,6 +130,10 @@ function publicConfig() {
     autoSettle: s.autoSettle !== false,
     labels: s.labels,
     visibility: s.visibility,
+    theme: s.theme,
+    header: s.header,
+    quickActions: s.quickActions,
+    marketTabs: s.marketTabs,
     nav: s.nav,
     methods: db.methods.filter((m) => m.enabled).sort((a, b) => num(a.order) - num(b.order)).map(store.publicMethod),
     accounts: db.accounts.filter((a) => a.enabled).map((a) => ({
@@ -894,7 +898,42 @@ function adminSettings(ctx) {
   for (const k of booleans) if (k in body) s[k] = body[k] === true || body[k] === 'true';
   if (body.labels && typeof body.labels === 'object') s.labels = { ...s.labels, ...body.labels };
   if (body.visibility && typeof body.visibility === 'object') s.visibility = { ...s.visibility, ...body.visibility };
-  if (Array.isArray(body.nav)) s.nav = body.nav.map((n) => ({ key: str(n.key, 20), label: str(n.label, 20), enabled: n.enabled !== false }));
+  if (body.theme && typeof body.theme === 'object') {
+    const theme = {};
+    for (const [k, v] of Object.entries(body.theme)) {
+      const val = str(v, 24);
+      if (/^#[0-9a-f]{3,8}$/i.test(val)) theme[k] = val;
+    }
+    s.theme = { ...s.theme, ...theme };
+  }
+  if (body.header && typeof body.header === 'object') {
+    const header = {};
+    for (const k of ['search', 'notifications', 'support', 'profile']) {
+      if (k in body.header) header[k] = body.header[k] === true || body.header[k] === 'true';
+    }
+    s.header = { ...s.header, ...header };
+  }
+  if (Array.isArray(body.quickActions)) {
+    s.quickActions = body.quickActions.slice(0, 6).map((q) => ({
+      key: str(q.key, 40),
+      label: str(q.label, 24),
+      icon: str(q.icon || 'more', 20),
+      enabled: q.enabled !== false
+    }));
+  }
+  if (Array.isArray(body.marketTabs)) {
+    s.marketTabs = body.marketTabs.slice(0, 6).map((t) => ({
+      key: str(t.key, 20),
+      label: str(t.label, 24),
+      enabled: t.enabled !== false
+    }));
+  }
+  if (Array.isArray(body.nav)) s.nav = body.nav.map((n) => ({
+    key: str(n.key, 20),
+    label: str(n.label, 20),
+    to: n.to ? str(n.to, 20) : undefined,
+    enabled: n.enabled !== false
+  }));
   store.persistNow();
   store.audit(admin.id, 'admin.settings', Object.keys(body).join(','));
   json(ctx.res, 200, { settings: s, config: publicConfig() });
