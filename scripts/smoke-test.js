@@ -90,7 +90,7 @@ try {
   check('signup creates a demo account with a user id', [200, 201].includes(signup.status) && signup.data?.user?.email === 'alice@demo.test' && /^usr_/.test(signup.data?.user?.id || ''), JSON.stringify(signup.data).slice(0, 200));
   check('new account starts with zero demo balance', signup.data?.user?.usd === 0 && signup.data?.user?.bdt === 0, JSON.stringify(signup.data?.user));
 
-  const dupe = await anon('/api/auth/signup', { method: 'POST', body: { name: 'X', email: 'alice@demo.test', password: 'secret123' } });
+  const dupe = await anon('/api/auth/signup', { method: 'POST', body: { name: 'Duplicate User', email: 'alice@demo.test', password: 'secret123' } });
   check('duplicate email is rejected', dupe.status === 409, `${dupe.status} ${JSON.stringify(dupe.data)}`);
 
   const weak = await anon('/api/auth/signup', { method: 'POST', body: { name: 'X', email: 'weak@demo.test', password: '123' } });
@@ -129,40 +129,14 @@ try {
   const badOrder = await alice('/api/orders', { method: 'POST', body: { agentId: agent.id, amount: agent.min / 2, method: agent.methods[0], kind: 'buy' } });
   check('order below the agent minimum is rejected', badOrder.status === 400, JSON.stringify(badOrder.data));
 
-  const orderRes = await alice('/api/orders', { method: 'POST', body: { agentId: agent.id, amount: 100, method: agent.methods[0], kind: 'buy' } });
-  const order = orderRes.data?.order;
-  check('demo order is created through the backend', [200, 201].includes(orderRes.status) && Boolean(order?.id), JSON.stringify(orderRes.data).slice(0, 240));
-  check('order total is computed server-side from the agent rate', Math.abs((order?.total || 0) - 100 * agent.rate) < 0.02, JSON.stringify(order));
-  check('order starts in a pending state with agent and method recorded',
-    /Pending|Waiting/.test(order?.status || '') && order?.agentName && order?.method, JSON.stringify(order));
-
-  const anonOrder = await anon(`/api/orders/${order.id}`);
-  check('another visitor cannot read the order', [401, 403, 404].includes(anonOrder.status), String(anonOrder.status));
-
-  const slipUpload = await alice('/api/files', { method: 'POST', body: { name: 'receipt.png', mime: 'image/png', purpose: 'slip', data: `data:image/png;base64,${PNG}` } });
-  const slipId = slipUpload.data?.file?.id;
-  check('demo receipt upload is stored server-side', [200, 201].includes(slipUpload.status) && Boolean(slipId), JSON.stringify(slipUpload.data).slice(0, 200));
-
-  const slip = await alice(`/api/orders/${order.id}/slip`, { method: 'POST', body: { fileId: slipId } });
-  check('receipt is attached to the demo order', slip.status === 200 && slip.data?.order?.slipFileId === slipId, JSON.stringify(slip.data).slice(0, 200));
-
-  const slipFile = await alice(`/api/files/${slipId}`);
-  check('stored receipt is served back to its owner', slipFile.status === 200 && (slipFile.headers.get('content-type') || '').startsWith('image/'), String(slipFile.status));
-
-  const otherFile = await bob(`/api/files/${slipId}`);
-  check('receipts are not readable by another account', [401, 403, 404].includes(otherFile.status), String(otherFile.status));
-
-  const traversal = await alice('/api/files/..%2F..%2Fdb.json');
-  check('file storage rejects path traversal', traversal.status === 404 || traversal.status === 400, String(traversal.status));
-
-  const paid = await alice(`/api/orders/${order.id}/paid`, { method: 'POST', body: {} });
-  check('demo payment confirmation settles the order', paid.status === 200 && /Completed|review/.test(paid.data?.order?.status || ''), JSON.stringify(paid.data).slice(0, 200));
-  check('settled buy credits the demo USD balance', Number(paid.data?.user?.usd || 0) >= 100, JSON.stringify(paid.data?.user));
-
-  /* -------------------------------- deposit ------------------------------- */
+  /* --------------------------- funding + admin ---------------------------- */
 
   const methodId = config.methods[0].id;
-  const deposit = await alice('/api/deposits', { method: 'POST', body: { amount: 5000, methodId, reference: 'REF-DEMO-1', fileId: slipId } });
+  const receiptUpload = await alice('/api/files', { method: 'POST', body: { name: 'receipt.png', mime: 'image/png', purpose: 'slip', data: `data:image/png;base64,${PNG}` } });
+  const slipId = receiptUpload.data?.file?.id;
+  check('demo receipt upload is stored server-side', [200, 201].includes(receiptUpload.status) && Boolean(slipId), JSON.stringify(receiptUpload.data).slice(0, 200));
+
+  const deposit = await alice('/api/deposits', { method: 'POST', body: { amount: 20000, methodId, reference: 'REF-DEMO-1', fileId: slipId } });
   const dep = deposit.data?.deposit;
   check('deposit request is created as pending', [200, 201].includes(deposit.status) && dep?.status === 'Pending', JSON.stringify(deposit.data).slice(0, 240));
   check('deposit stores the payment reference and receipt', dep?.reference === 'REF-DEMO-1' && dep?.fileId === slipId, JSON.stringify(dep));
@@ -170,14 +144,12 @@ try {
   const smallDeposit = await alice('/api/deposits', { method: 'POST', body: { amount: 1, methodId } });
   check('deposit below the configured minimum is rejected', smallDeposit.status === 400, JSON.stringify(smallDeposit.data));
 
-  /* ---------------------------------- admin ------------------------------- */
-
   const adminLogin = await admin('/api/auth/login', { method: 'POST', body: { email: 'admin@test.demo', password: 'Admin@6126' } });
   check('admin can log in with the seeded admin account', adminLogin.status === 200 && adminLogin.data?.user?.role === 'admin', JSON.stringify(adminLogin.data).slice(0, 200));
 
   const overview = await admin('/api/admin/overview');
-  check('admin overview reports users, orders and pending queues',
-    overview.status === 200 && overview.data?.users === 2 && overview.data?.orders === 1 && overview.data?.pendingDeposits === 1,
+  check('admin overview reports users and pending queues',
+    overview.status === 200 && overview.data?.users === 2 && overview.data?.orders === 0 && overview.data?.pendingDeposits === 1,
     JSON.stringify(overview.data).slice(0, 300));
 
   const settingsSave = await admin('/api/admin/settings', { method: 'PATCH', body: { brand: 'SHAHINX PRO', slogan: 'Trade demo USD with confidence', buyRate: 121.25, sellRate: 122.5, demoNotice: 'Demo platform — no real money moves.', minDeposit: 500 } });
@@ -195,8 +167,36 @@ try {
   check('admin approval of a deposit returns a reviewed row', depApprove.status === 200 && /Approved/.test(JSON.stringify(depApprove.data)), JSON.stringify(depApprove.data).slice(0, 240));
 
   const walletAfterDeposit = await alice('/api/wallet');
-  check('approved deposit credits the demo BDT wallet', Number(walletAfterDeposit.data?.user?.bdt || 0) >= 5000, JSON.stringify(walletAfterDeposit.data?.user));
+  check('approved deposit credits the demo BDT wallet', Number(walletAfterDeposit.data?.user?.bdt || 0) >= 20000, JSON.stringify(walletAfterDeposit.data?.user));
   check('wallet exposes assets and a transaction ledger', Array.isArray(walletAfterDeposit.data?.assets) && walletAfterDeposit.data.assets.length >= 2 && Array.isArray(walletAfterDeposit.data?.ledger), JSON.stringify(walletAfterDeposit.data).slice(0, 240));
+
+  /* ------------------------------ order flow ------------------------------ */
+
+  const orderRes = await alice('/api/orders', { method: 'POST', body: { agentId: agent.id, amount: 100, method: agent.methods[0], kind: 'buy' } });
+  const order = orderRes.data?.order;
+  check('demo order is created through the backend', [200, 201].includes(orderRes.status) && Boolean(order?.id), JSON.stringify(orderRes.data).slice(0, 240));
+  check('order total is computed server-side from the agent rate', Math.abs((order?.total || 0) - 100 * agent.rate) < 0.02, JSON.stringify(order));
+  check('order starts in a pending state with agent and method recorded',
+    /Pending|Waiting/.test(order?.status || '') && order?.agentName && order?.method, JSON.stringify(order));
+
+  const anonOrder = await anon(`/api/orders/${order.id}`);
+  check('another visitor cannot read the order', [401, 403, 404].includes(anonOrder.status), String(anonOrder.status));
+
+  const slip = await alice(`/api/orders/${order.id}/slip`, { method: 'POST', body: { fileId: slipId } });
+  check('receipt is attached to the demo order', slip.status === 200 && slip.data?.order?.slipFileId === slipId, JSON.stringify(slip.data).slice(0, 200));
+
+  const slipFile = await alice(`/api/files/${slipId}`);
+  check('stored receipt is served back to its owner', slipFile.status === 200 && (slipFile.headers.get('content-type') || '').startsWith('image/'), String(slipFile.status));
+
+  const otherFile = await bob(`/api/files/${slipId}`);
+  check('receipts are not readable by another account', [401, 403, 404].includes(otherFile.status), String(otherFile.status));
+
+  const traversal = await alice('/api/files/..%2F..%2Fdb.json');
+  check('file storage rejects path traversal', traversal.status === 404 || traversal.status === 400, String(traversal.status));
+
+  const paid = await alice(`/api/orders/${order.id}/paid`, { method: 'POST', body: {} });
+  check('demo payment confirmation settles the order', paid.status === 200 && /Completed|review/.test(paid.data?.order?.status || ''), JSON.stringify(paid.data).slice(0, 200));
+  check('settled buy credits the demo USD balance', Number(paid.data?.user?.usd || 0) >= 100, JSON.stringify(paid.data?.user));
 
   /* -------------------------------- withdraw ------------------------------ */
 
@@ -211,7 +211,7 @@ try {
   check('admin can approve a withdrawal', wdApprove.status === 200, JSON.stringify(wdApprove.data).slice(0, 200));
 
   const walletAfterWd = await alice('/api/wallet');
-  check('approved withdrawal debits the held BDT balance', Number(walletAfterWd.data?.user?.bdt || 0) < 5000, JSON.stringify(walletAfterWd.data?.user));
+  check('approved withdrawal debits the held BDT balance', Number(walletAfterWd.data?.user?.bdt || 0) < Number(walletAfterDeposit.data?.user?.bdt || 0) - 900, JSON.stringify(walletAfterWd.data?.user));
 
   /* -------------------------------- transfer ------------------------------ */
 
