@@ -310,8 +310,38 @@ export function wireImageFields(root) {
 
 /* -------------------------------- shell --------------------------------- */
 
+/* Admin-managed palette. Every value is validated as a hex colour on the
+   server, and the fallbacks are the approved design tokens. */
+function hexA(hex, alpha) {
+  const h = String(hex || '').replace('#', '');
+  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  const n = parseInt(full.slice(0, 6), 16);
+  if (Number.isNaN(n)) return `rgba(252, 213, 53, ${alpha})`;
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+export function applyTheme() {
+  const t = (state.config && state.config.theme) || {};
+  const root = document.documentElement;
+  const map = {
+    bg: '--bg', card: '--card', secondary: '--bg-2', accent: '--accent',
+    text: '--text', muted: '--muted', up: '--up', line: '--line'
+  };
+  for (const [k, cssVar] of Object.entries(map)) {
+    if (t[k]) root.style.setProperty(cssVar, t[k]);
+  }
+  if (t.accent) {
+    root.style.setProperty('--accent-soft', hexA(t.accent, 0.12));
+    root.style.setProperty('--accent-line', hexA(t.accent, 0.35));
+  }
+  if (t.line) {
+    root.style.setProperty('--line-2', hexA(t.line, 0.75));
+  }
+}
+
 export function syncHeader() {
   const c = state.config || {};
+  applyTheme();
   const brandEl = $('#brandName');
   const sloganEl = $('#brandSlogan');
   const markEl = $('#brandMark');
@@ -329,33 +359,39 @@ export function renderNav(active) {
   const nav = $('#bnav');
   if (!nav) return;
   const items = ((state.config && state.config.nav) || []).filter((n) => n.enabled !== false);
-  const icons = { home: 'home', markets: 'markets', p2p: 'p2p', wallet: 'wallet', profile: 'profile' };
+  const icons = { home: 'home', markets: 'markets', trade: 'p2p', orders: 'list', wallet: 'wallet', p2p: 'p2p', profile: 'profile' };
   nav.innerHTML = items
-    .map((n) => `<a href="#/${n.key}" class="${active === n.key ? 'on' : ''}">${ico(icons[n.key] || 'grid', 21)}<span>${esc(n.label)}</span></a>`)
+    .map((n) => {
+      const target = n.to || n.key;
+      return `<a href="#/${esc(target)}" class="${active === n.key || active === target ? 'on' : ''}">${ico(icons[n.key] || 'grid', 20)}<span>${esc(n.label)}</span></a>`;
+    })
     .join('');
 }
 
 export function mountShell() {
   const root = $('#root');
+  const hdr = (state.config && state.config.header) || {};
+  const showHeader = (k) => hdr[k] !== false;
+  const actions = [
+    showHeader('search') ? `<button class="icon-btn" data-nav="search" aria-label="Search">${ico('search', 19)}</button>` : '',
+    showHeader('notifications') ? `<button class="icon-btn" data-nav="notifications" aria-label="Notifications">${ico('bell', 19)}<span class="dot" id="bellDot"></span></button>` : '',
+    showHeader('support') ? `<button class="icon-btn" data-nav="support" aria-label="Support">${ico('support', 19)}</button>` : '',
+    showHeader('profile') ? `<button class="avatar-btn" id="profileBtn" data-nav="profile" aria-label="Profile">U</button>` : ''
+  ].filter(Boolean).join('');
   root.innerHTML = `
     <div class="app" id="app">
       <header class="hdr" id="hdr">
         <div class="hdr-top">
           <a class="brand" href="#/home">
             <span id="brandMark">${logoMark()}</span>
-            <span>
+            <span class="brand-txt">
               <span class="brand-name" id="brandName">SHAHINX</span>
               <span class="brand-slogan" id="brandSlogan">USD Exchange</span>
             </span>
           </a>
-          <div class="hdr-actions">
-            <button class="icon-btn" data-nav="search" aria-label="Search">${ico('search')}</button>
-            <button class="icon-btn" data-nav="notifications" aria-label="Notifications">${ico('bell')}<span class="dot" id="bellDot"></span></button>
-            <button class="icon-btn" data-nav="support" aria-label="Support">${ico('support')}</button>
-            <button class="avatar-btn" id="profileBtn" data-nav="profile" aria-label="Profile">U</button>
-          </div>
+          <div class="hdr-actions">${actions}</div>
         </div>
-        <div class="notice" id="notice">${ico('info', 13)}<span id="noticeText"></span></div>
+        <div class="notice" id="notice">${ico('info', 12)}<span id="noticeText"></span></div>
       </header>
       <main class="view" id="view"></main>
       <nav class="bnav" id="bnav"></nav>
