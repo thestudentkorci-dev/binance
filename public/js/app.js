@@ -7,6 +7,7 @@ import * as admin from './admin.js';
 
 route('home', pages.home);
 route('markets', pages.marketsPage);
+route('orders', pages.ordersPage);
 route('p2p', pages.p2pPage);
 route('trade', pages.tradePage, 'none');
 route('order', pages.orderPage, 'none');
