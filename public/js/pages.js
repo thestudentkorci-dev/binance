@@ -59,15 +59,76 @@ function bannerCard(b, i) {
   </div>`;
 }
 
+/* ------------------------------ home dashboard --------------------------- */
+
+/* Fallbacks used when the admin panel has not customised the dashboard yet. */
+const QUICK_FALLBACK = [
+  { key: 'deposit', label: 'Deposit', icon: 'deposit' },
+  { key: 'p2p?side=buy', label: 'Buy USD', icon: 'buy' },
+  { key: 'p2p?side=sell', label: 'Sell USD', icon: 'sell' },
+  { key: 'transfer', label: 'Transfer', icon: 'transfer' },
+  { key: 'more', label: 'More', icon: 'more' }
+];
+
+const TAB_FALLBACK = [
+  { key: 'favorites', label: 'Favorites' },
+  { key: 'hot', label: 'Hot' },
+  { key: 'gainers', label: 'Gainers' },
+  { key: 'losers', label: 'Losers' },
+  { key: 'volume', label: '24H Volume' }
+];
+
+/* Asset badge: admin-uploaded logo when present, otherwise the symbol on the
+   asset colour so a row never collapses or overflows. */
+function assetBadge(m, size = 30) {
+  const inner = m.logoFileId
+    ? `<img src="${assetUrl(m.logoFileId)}" alt="">`
+    : esc((m.symbol || '?').slice(0, 3));
+  return `<span class="m-logo" style="--c:${esc(m.color || '#FCD535')};width:${size}px;height:${size}px">${inner}</span>`;
+}
+
+function marketRows(list, tab) {
+  const chg = (m) => Number(m.change || 0);
+  const vol = (m) => Number(m.volume || 0);
+  let rows = list.slice();
+  if (tab === 'favorites') rows = rows.filter((m) => state.favs.has(m.id));
+  else if (tab === 'hot') rows = rows.sort((a, b) => vol(b) - vol(a)).slice(0, 5);
+  else if (tab === 'gainers') rows = rows.filter((m) => chg(m) > 0).sort((a, b) => chg(b) - chg(a));
+  else if (tab === 'losers') rows = rows.filter((m) => chg(m) < 0).sort((a, b) => chg(a) - chg(b));
+  else if (tab === 'volume') rows = rows.sort((a, b) => vol(b) - vol(a));
+
+  if (!rows.length) {
+    return `<div class="m-empty">${tab === 'favorites' ? 'No pinned assets yet — open Markets and tap the star.' : 'No assets in this group right now.'}</div>`;
+  }
+
+  return rows.map((m) => {
+    const c = chg(m);
+    return `<button class="mrow" data-go="markets">
+      ${assetBadge(m, 30)}
+      <span class="m-id">
+        <strong>${esc(m.name)}</strong>
+        <span class="m-sub">${esc(m.symbol)} · Vol ${shortNum(m.volume)}</span>
+      </span>
+      <span class="m-spark">${sparkline(`${m.symbol}${m.price}${c}`, c >= 0, 42, 20)}</span>
+      <span class="m-price">
+        <strong>${bdt(m.price)}</strong>
+        <span class="chg ${c < 0 ? 'down' : 'up'}">${c >= 0 ? '+' : ''}${num(c, 2)}%</span>
+      </span>
+    </button>`;
+  }).join('');
+}
+
 export async function home() {
   const cfg = state.config || {};
   const vis = cfg.visibility || {};
+  const root = $('#view');
+
   let markets = cfg.markets || [];
   try {
     const out = await api('/api/markets');
     if (Array.isArray(out.markets) && out.markets.length) markets = out.markets;
     if (Array.isArray(out.favorites)) state.favs = new Set(out.favorites);
-  } catch { /* public config already has markets */ }
+  } catch { /* the public config already carries the market list */ }
   if (!state.favs) {
     state.favs = new Set(markets.filter((m) => m.favorite).map((m) => m.id));
     if (!state.favs.size) state.favs = new Set(markets.slice(0, 2).map((m) => m.id));
@@ -85,196 +146,140 @@ export async function home() {
   const usdMarket = markets.find((m) => m.symbol === 'USD') || markets[0] || { change: 0, price: 0 };
   const rate = Number(cfg.buyRate || 121);
   const change24 = Number(usdMarket.change || 0);
-
-  const banners = (cfg.banners || []).filter((b) => b.enabled !== false);
+  const balanceLabel = (cfg.labels && cfg.labels.balance) || 'Total USD Balance';
   const show = (k, dflt = true) => (vis[k] === undefined ? dflt : Boolean(vis[k]));
 
-  const quick = [
-    { key: 'deposit', label: cfg.labels && cfg.labels.deposit || 'Deposit', icon: 'deposit' },
-    { key: 'withdraw', label: cfg.labels && cfg.labels.withdraw || 'Withdraw', icon: 'withdraw' },
-    { key: 'p2p?side=buy', label: cfg.labels && cfg.labels.buy || 'Buy USD', icon: 'buy' },
-    { key: 'p2p?side=sell', label: cfg.labels && cfg.labels.sell || 'Sell USD', icon: 'sell' },
-    { key: 'transfer', label: cfg.labels && cfg.labels.transfer || 'Transfer', icon: 'transfer' },
-    { key: 'more', label: cfg.labels && cfg.labels.more || 'More', icon: 'more' }
-  ];
+  const quick = (Array.isArray(cfg.quickActions) && cfg.quickActions.length ? cfg.quickActions : QUICK_FALLBACK)
+    .filter((q) => q.enabled !== false);
+  const tabs = (Array.isArray(cfg.marketTabs) && cfg.marketTabs.length ? cfg.marketTabs : TAB_FALLBACK)
+    .filter((t) => t.enabled !== false);
+  const banners = (cfg.banners || []).filter((b) => b.enabled !== false);
 
   const html = `
-    <div class="cols">
-      <div class="stack">
-        <section class="balance-card">
-          <div class="bal-head">
-            <span class="bal-label">${ico('wallet', 14)} ${esc((cfg.labels && cfg.labels.balance) || 'Total USD Balance')}
-              <button class="icon-btn sm" data-eye aria-label="Toggle balance">${ico(state.hidden ? 'eyeOff' : 'eye', 16)}</button>
-            </span>
-            <span class="pill ${change24 < 0 ? 'down' : 'up'}">${change24 >= 0 ? '+' : ''}${num(change24, 2)}% 24H</span>
+    <div class="home">
+      <section class="bal-card">
+        <div class="bal-top">
+          <div class="bal-left">
+            <button class="bal-label" type="button" data-eye>
+              <span>${esc(balanceLabel)}</span>${ico(state.hidden ? 'eyeOff' : 'eye', 14)}
+            </button>
+            <div class="bal-amount"><span data-bal="usd">0.00</span><span class="bal-cur">USD</span></div>
+            <div class="bal-meta">
+              <span class="chg ${change24 < 0 ? 'down' : 'up'}">${change24 >= 0 ? '+' : ''}${num(change24, 2)}% 24H</span>
+              <span class="bal-bdt">≈ <span data-bal="bdt">${bdt(0)}</span></span>
+            </div>
           </div>
-          <div class="bal-value" data-bal="usd">${u ? maskBalance(totalUsd, (v) => num(v, 2)) : '0.00'}<span class="bal-unit">USD</span></div>
-          <div class="bal-sub">≈ <span data-bal="bdt">${u ? maskBalance(bdtBal, (v) => bdt(v)) : bdt(0)}</span> · 1 USD = ${bdt(rate)}</div>
-          <div class="bal-split">
-            <div><span class="tiny muted">Available</span><strong data-bal="avail">${u ? maskBalance(0, () => usd(totalUsd - frozenUsd)) : usd(0)}</strong></div>
-            <div><span class="tiny muted">In orders</span><strong data-bal="frozen">${u ? maskBalance(0, () => usd(frozenUsd)) : usd(0)}</strong></div>
-          </div>
-          ${u ? '' : `<div class="btn-row" style="margin-top:14px">
-            <button class="btn btn-ghost btn-sm" data-go="auth?mode=login">Sign in</button>
-            <button class="btn btn-primary btn-sm" data-go="auth?mode=signup">Create account</button>
-          </div>`}
-        </section>
+          <button class="bal-deposit" data-go="deposit">Deposit</button>
+        </div>
+        <div class="bal-split">
+          <div class="bal-cell"><span>Available</span><strong data-bal="avail">${usd(0)}</strong></div>
+          <div class="bal-cell"><span>In orders</span><strong data-bal="frozen">${usd(0)}</strong></div>
+        </div>
+        ${u ? '' : `<button class="bal-signin" data-go="auth?mode=login">Sign in to load your demo balances</button>`}
+      </section>
 
-        ${show('quickActions') ? `<section class="quick">${quick
-          .map((q) => `<button class="q-item" data-go="${q.key}"><span class="q-ico">${ico(q.icon, 20)}</span><span>${esc(q.label)}</span></button>`)
-          .join('')}</section>` : ''}
+      ${show('quickActions') ? `<section class="quick" aria-label="Quick actions">${quick.map((q) => {
+        const attr = q.key === 'more' ? 'data-more-open' : `data-go="${esc(q.key)}"`;
+        return `<button class="q-item" ${attr}><span class="q-ico">${ico(q.icon || 'more', 19)}</span><span class="q-label">${esc(q.label)}</span></button>`;
+      }).join('')}</section>` : ''}
 
-        ${show('slider') && banners.length ? `<section class="promo" id="promo">
-          ${banners.map(bannerCard).join('')}
-          <div class="dots" id="promoDots">${banners.map((_, i) => `<button class="dot ${i ? '' : 'on'}" data-dot="${i}"></button>`).join('')}</div>
-        </section>` : ''}
+      ${show('slider') && banners.length ? `<section class="promo-wrap">
+        <div class="promo-track" id="promoTrack">
+          ${banners.map((b) => `<article class="promo-slide tone-${esc(b.tone || 'gold')}"${b.imageFileId ? ` style="background-image:linear-gradient(90deg,rgba(11,14,17,.94),rgba(11,14,17,.5)),url('${assetUrl(b.imageFileId)}')"` : ''}>
+            <span class="promo-tag">${ico('spark', 11)} Featured</span>
+            <h3>${esc(b.title)}</h3>
+            <p>${esc(b.subtitle || '')}</p>
+            <button class="promo-cta" data-go="${esc(b.ctaLink || 'deposit')}">${esc(b.cta || 'Learn more')}</button>
+          </article>`).join('')}
+        </div>
+        ${banners.length > 1 ? `<div class="promo-dots" id="promoDots">${banners.map((_, i) => `<button class="pdot ${i ? '' : 'on'}" data-dot="${i}" aria-label="Slide ${i + 1}"></button>`).join('')}</div>` : ''}
+      </section>` : ''}
 
-        ${show('marketTabs') ? `<section class="card tight" id="markets">
-          <div class="tabs" id="mktTabs">
-            <button class="tab on" data-tab="favorites">Favorites</button>
-            <button class="tab" data-tab="hot">Hot</button>
-            <button class="tab" data-tab="gainers">Gainers</button>
-            <button class="tab" data-tab="losers">Losers</button>
-            <button class="tab" data-tab="volume">24H Volume</button>
-          </div>
-          <div class="mlist" id="mktList"></div>
-        </section>` : ''}
-      </div>
-
-      <aside class="stack">
-        <section class="card tight">
-          <div class="sec-head"><h3>${ico('p2p', 16)} P2P Marketplace</h3><button class="btn btn-xs btn-ghost" data-go="p2p">View all</button></div>
-          <div id="p2pPeek" class="stack-6"><div class="empty small">Loading rates…</div></div>
-        </section>
-        <section class="card tight">
-          <div class="sec-head"><h3>${ico('chart', 16)} Wallet snapshot</h3><button class="btn btn-xs btn-ghost" data-go="wallet">Wallet</button></div>
-          ${u ? `<div class="kv"><span>USD available</span><b>${maskBalance(0, () => usd(totalUsd - frozenUsd))}</b></div>
-                 <div class="kv"><span>BDT balance</span><b>${maskBalance(0, () => bdt(bdtBal))}</b></div>
-                 <div class="kv"><span>KYC status</span><b>${esc(u.kycStatus || 'Not submitted')}</b></div>`
-      : `<p class="small muted">Sign in to see balances, orders and receipts.</p>`}
-        </section>
-        <section class="card tight">
-          <div class="sec-head"><h3>${ico('clock', 16)} Recent activity</h3><button class="btn btn-xs btn-ghost" data-go="wallet">History</button></div>
-          <div id="recent" class="stack-6"><div class="empty small">${u ? 'No transactions yet' : 'Sign in to view activity'}</div></div>
-        </section>
-      </aside>
+      ${show('marketTabs') ? `<section class="mkt" id="markets">
+        <div class="sec-head">
+          <h3>Markets</h3>
+          <button class="btn btn-xs btn-ghost" data-go="markets">View all</button>
+        </div>
+        <div class="mtabs" id="mktTabs">
+          ${tabs.map((t, i) => `<button class="mtab ${i ? '' : 'on'}" data-tab="${esc(t.key)}">${esc(t.label)}</button>`).join('')}
+        </div>
+        <div class="mlist" id="mktList"></div>
+      </section>` : ''}
     </div>`;
 
   page(html);
-  const root = $('#view');
 
-  // balance visibility
-  $('[data-eye]', root).addEventListener('click', () => {
-    state.hidden = !state.hidden;
-    state.hiddenTouched = true;
-    home();
-  });
-
-  on(root, '[data-go]', 'click', (e) => {
-    const target = e.currentTarget.getAttribute('data-go');
-    if (target === 'more') return openMore();
-    go(target);
-  });
-
-  // promo slider
-  const promo = $('#promo', root);
-  if (promo) {
-    const cards = $$('.promo-card', promo);
-    const dots = $$('[data-dot]', promo);
-    const setDot = (i) => dots.forEach((d, k) => d.classList.toggle('on', k === i));
-    dots.forEach((d, i) => d.addEventListener('click', () => {
-      cards[i].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-      setDot(i);
-    }));
-    promo.addEventListener('scroll', () => {
-      const w = cards[0] ? cards[0].offsetWidth + 12 : 1;
-      setDot(Math.min(cards.length - 1, Math.round(promo.scrollLeft / w)));
-    }, { passive: true });
-    if (cards.length > 1) {
-      let idx = 0;
-      state.timer = setInterval(() => {
-        if (!document.body.contains(promo)) return;
-        idx = (idx + 1) % cards.length;
-        promo.scrollTo({ left: idx * (cards[0].offsetWidth + 12), behavior: 'smooth' });
-        setDot(idx);
-      }, 5200);
-    }
-  }
-  on(root, '[data-banner]', 'click', (e) => {
-    const link = e.currentTarget.getAttribute('data-banner');
-    if (!link) return;
-    if (/^https?:/i.test(link)) window.open(link, '_blank', 'noopener');
-    else go(link.replace(/^#?\/?/, ''));
-  });
-
-  // market tabs
-  const listEl = $('#mktList', root);
-  const renderList = (tab) => {
-    let rows = markets.slice();
-    if (tab === 'favorites') rows = rows.filter((m) => state.favs.has(m.id));
-    if (tab === 'hot') rows = rows.slice().sort((a, b) => b.volume - a.volume).slice(0, 5);
-    if (tab === 'gainers') rows = rows.slice().sort((a, b) => b.change - a.change).filter((m) => m.change > 0);
-    if (tab === 'losers') rows = rows.slice().sort((a, b) => a.change - b.change).filter((m) => m.change < 0);
-    if (tab === 'volume') rows = rows.slice().sort((a, b) => b.volume - a.volume);
-    if (!rows.length) {
-      listEl.innerHTML = emptyBox('Nothing here yet', tab === 'favorites' ? 'Tap the star on a market to add it to favorites.' : 'No assets match this filter.');
-      return;
-    }
-    listEl.innerHTML = rows.map((m) => `<div class="mrow">
-      ${marketLogo(m)}
-      <div class="mname"><strong>${esc(m.name)}</strong><span class="msub">${esc(m.symbol)} · Vol ${shortNum(m.volume)}</span></div>
-      ${sparkline(m.symbol + m.price, Number(m.change) >= 0)}
-      <div class="mprice"><strong>${bdt(m.price)}</strong>${chgPill(m.change)}</div>
-      <button class="star ${state.favs.has(m.id) ? 'on' : ''}" data-fav="${esc(m.id)}" aria-label="Favorite">${ico('star', 15)}</button>
-    </div>`).join('');
-    on(listEl, '[data-fav]', 'click', async (e) => {
-      const id = e.currentTarget.getAttribute('data-fav');
-      const onNow = !state.favs.has(id);
-      if (onNow) state.favs.add(id); else state.favs.delete(id);
-      e.currentTarget.classList.toggle('on', onNow);
-      if (state.user) {
-        try { await api(`/api/markets/${encodeURIComponent(id)}/favorite`, { method: 'POST', body: { favorite: onNow } }); }
-        catch { toast('Could not save favorite', 'err'); }
-      }
-    });
+  /* Balances: one painter keeps every cell in sync with the hide/show state. */
+  const paint = () => {
+    const set = (key, text) => { const node = $(`[data-bal="${key}"]`, root); if (node) node.textContent = text; };
+    set('usd', u ? maskBalance(totalUsd, (v) => num(v, 2)) : num(0, 2));
+    set('bdt', u ? maskBalance(bdtBal, (v) => bdt(v)) : bdt(0));
+    set('avail', u ? maskBalance(totalUsd - frozenUsd, (v) => usd(v)) : usd(0));
+    set('frozen', u ? maskBalance(frozenUsd, (v) => usd(v)) : usd(0));
   };
+  paint();
+
+  on(root, '[data-eye]', 'click', () => {
+    state.hidden = !state.hidden;
+    const btn = $('[data-eye]', root);
+    if (btn) btn.innerHTML = `<span>${esc(balanceLabel)}</span>${ico(state.hidden ? 'eyeOff' : 'eye', 14)}`;
+    paint();
+  });
+
+  on(root, '[data-more-open]', 'click', () => openMore());
+
+  /* Market tabs */
+  const listEl = $('#mktList', root);
   if (listEl) {
-    renderList('favorites');
-    on(root, '#mktTabs .tab', 'click', (e) => {
-      $$('#mktTabs .tab', root).forEach((t) => t.classList.toggle('on', t === e.currentTarget));
-      renderList(e.currentTarget.getAttribute('data-tab'));
+    listEl.innerHTML = marketRows(markets, 'favorites');
+    on(root, '#mktTabs .mtab', 'click', (e) => {
+      const tab = e.currentTarget.getAttribute('data-tab');
+      $$('#mktTabs .mtab', root).forEach((t) => t.classList.toggle('on', t === e.currentTarget));
+      listEl.innerHTML = marketRows(markets, tab);
     });
   }
 
-  // p2p peek + recent activity
-  try {
-    const out = await api('/api/agents?side=buy');
-    const top = (out.agents || []).slice(0, 3);
-    const peek = $('#p2pPeek', root);
-    if (peek) {
-      peek.innerHTML = top.length
-        ? top.map((a) => `<button class="list-row" data-go="trade/buy/${esc(a.id)}">
-            <span class="agent-av sm" style="--m:${esc(a.color)}">${a.avatarFileId ? `<img src="${assetUrl(a.avatarFileId)}" alt="">` : esc(a.name.slice(0, 2).toUpperCase())}</span>
-            <span class="grow"><strong>${esc(a.name)}</strong><span class="tiny muted">Limit ${bdt(a.min)} – ${bdt(a.max)}</span></span>
-            <span class="right"><strong>${bdt(a.rate)}</strong><span class="tiny muted">${shortNum(a.available)} USD</span></span>
-          </button>`).join('')
-        : '<div class="empty small">No agents online</div>';
-      on(peek, '[data-go]', 'click', (e) => go(e.currentTarget.getAttribute('data-go')));
-    }
-  } catch { /* ignore */ }
-
-  if (wallet && Array.isArray(wallet.ledger) && wallet.ledger.length) {
-    const rec = $('#recent', root);
-    if (rec) {
-      rec.innerHTML = wallet.ledger.slice(0, 4).map((l) => `<div class="list-row static">
-        <span class="led-ico ${Number(l.delta) < 0 ? 'down' : 'up'}">${ico(Number(l.delta) < 0 ? 'sell' : 'deposit', 15)}</span>
-        <span class="grow"><strong>${esc(l.type || 'Transaction')}</strong><span class="tiny muted">${esc(when(l.createdAt || l.at))}</span></span>
-        <span class="right"><strong class="${Number(l.delta) < 0 ? 'down' : 'up'}">${Number(l.delta) < 0 ? '-' : '+'}${num(Math.abs(Number(l.delta || 0)), 2)} ${esc((l.asset || 'usd').toUpperCase())}</strong></span>
-      </div>`).join('');
-    }
+  /* Promotional slider: scroll-snap track, dots follow the scroll position. */
+  const track = $('#promoTrack', root);
+  const dots = $('#promoDots', root);
+  if (track && dots) {
+    const mark = () => {
+      const idx = Math.round(track.scrollLeft / Math.max(track.clientWidth, 1));
+      $$('.pdot', dots).forEach((d, i) => d.classList.toggle('on', i === idx));
+    };
+    on(track, null, 'scroll', mark, { passive: true });
+    on(dots, '.pdot', 'click', (e) => {
+      const i = Number(e.currentTarget.getAttribute('data-dot'));
+      track.scrollTo({ left: i * track.clientWidth, behavior: 'smooth' });
+    });
   }
 }
 
+export async function ordersPage() {
+  if (!guard()) return;
+  let rows = [];
+  try {
+    const out = await api('/api/orders');
+    rows = out.orders || out.rows || [];
+  } catch { rows = []; }
+
+  page(`<div class="stack">
+    <div class="sec-head">
+      <h2>Orders</h2>
+      <button class="btn btn-xs btn-primary" data-go="p2p">New order</button>
+    </div>
+    ${rows.length ? `<div class="card tight">${rows.map((o) => {
+      const sell = (o.kind || o.side) === 'sell';
+      const usdAmt = Number(o.usd || o.usdAmount || 0);
+      const total = Number(o.total || o.totalBdt || o.bdtAmount || 0);
+      return `<button class="list-row" data-go="order/${esc(o.id)}">
+        <span class="led-ico ${sell ? 'down' : 'up'}">${ico(sell ? 'sell' : 'buy', 15)}</span>
+        <span class="grow"><strong>${sell ? 'Sell' : 'Buy'} ${num(usdAmt, 2)} USD</strong><span class="tiny muted">${esc(when(o.createdAt || o.at))}${o.agentName ? ` · ${esc(o.agentName)}` : ''}</span></span>
+        <span class="right"><strong>${bdt(total)}</strong>${statusPill(o.status)}</span>
+      </button>`;
+    }).join('')}</div>` : emptyBox('No orders yet', 'Your demo P2P orders will appear here.', '<button class="btn btn-sm btn-primary" data-go="p2p">Open P2P</button>')}
+  </div>`);
+}
 export function openMore() {
   openSheet({
     title: 'More',
