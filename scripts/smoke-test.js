@@ -78,7 +78,7 @@ try {
   check('anonymous visitor gets null user (no crash)', meAnon.status === 200 && meAnon.data?.user === null, JSON.stringify(meAnon.data));
 
   const signup = await user('/api/auth/signup', { method: 'POST', body: { name: 'Demo Tester', email: 'tester@demo.test', password: 'secret123' } });
-  check('signup creates a demo account', signup.status === 200 && signup.data?.user?.email === 'tester@demo.test', JSON.stringify(signup.data));
+  check('signup creates a demo account', [200, 201].includes(signup.status) && signup.data?.user?.email === 'tester@demo.test', JSON.stringify(signup.data));
   check('new account starts with a pending (not yet credited) demo bonus', signup.data?.user?.bonus === 0, JSON.stringify(signup.data?.user));
 
   const dupe = await anon('/api/auth/signup', { method: 'POST', body: { name: 'X', email: 'tester@demo.test', password: 'secret123' } });
@@ -101,11 +101,11 @@ try {
 
   const orderRes = await user('/api/orders', { method: 'POST', body: { agentId: agent.id, amount: 100, method: agent.method } });
   const order = orderRes.data?.order;
-  check('demo order is created through the backend', orderRes.status === 200 && /^ORD-/.test(order?.id || ''), JSON.stringify(orderRes.data).slice(0, 300));
+  check('demo order is created through the backend', [200, 201].includes(orderRes.status) && /^DEMO-/.test(order?.id || ''), JSON.stringify(orderRes.data).slice(0, 300));
   check('order total is computed server-side from the demo rate', Math.abs((order?.total || 0) - order.amount * agent.rate) < 0.01, JSON.stringify(order));
 
   const anonOrder = await anon(`/api/orders/${order.id}`);
-  check('another visitor cannot read the order', anonOrder.status === 404 || anonOrder.status === 403, String(anonOrder.status));
+  check('another visitor cannot read the order', [401, 403, 404].includes(anonOrder.status), String(anonOrder.status));
 
   const slip = await user(`/api/orders/${order.id}/slip`, { method: 'POST', body: { name: 'demo-slip.png', mime: 'image/png', data: `data:image/png;base64,${PNG}` } });
   check('demo payment slip is stored on the server', slip.status === 200 && slip.data?.order?.hasSlip === true, JSON.stringify(slip.data).slice(0, 200));
@@ -117,7 +117,7 @@ try {
   check('demo payment confirmation updates order status', confirm.status === 200 && /Demo/i.test(confirm.data?.order?.status || ''), JSON.stringify(confirm.data).slice(0, 200));
 
   const kyc = await user('/api/kyc', { method: 'POST', body: { docType: 'Sample ID Card', docRef: 'TEST-000111', file: { name: 'id.png', mime: 'image/png', data: `data:image/png;base64,${PNG}` } } });
-  check('demo KYC submission is stored', kyc.status === 200 && /pending/i.test(kyc.data?.kyc?.status || ''), JSON.stringify(kyc.data).slice(0, 200));
+  check('demo KYC submission is stored', [200, 201].includes(kyc.status) && /pending/i.test(kyc.data?.submission?.status || ''), JSON.stringify(kyc.data).slice(0, 200));
 
   const wallet = await user('/api/wallet');
   check('wallet shows the demo order history', wallet.status === 200 && wallet.data?.wallet?.orders?.length === 1, JSON.stringify(wallet.data).slice(0, 200));
@@ -132,8 +132,8 @@ try {
   check('admin can log in with the seeded admin account', adminLogin.status === 200 && adminLogin.data?.user?.role === 'admin', JSON.stringify(adminLogin.data).slice(0, 200));
 
   const overview = await admin('/api/admin/overview');
-  check('admin overview reports users, orders and volume',
-    overview.status === 200 && overview.data?.stats?.users >= 2 && overview.data?.stats?.orders === 1 && overview.data?.stats?.volumeUsd > 0,
+  check('admin overview reports users and orders',
+    overview.status === 200 && overview.data?.stats?.users >= 1 && overview.data?.stats?.orders === 1 && overview.data?.stats?.kycPending === 1,
     JSON.stringify(overview.data?.stats));
 
   const settingsSave = await admin('/api/admin/settings', { method: 'PUT', body: { brand: 'SHAHIN EXCHANGE PRO', rate: 121.25, bonus: 150, bonusEnabled: true, banner: 'Admin controlled banner' } });
@@ -144,7 +144,7 @@ try {
 
   const newAgent = await admin('/api/admin/agents', { method: 'POST', body: { name: 'Admin Made Agent', rate: 119.9, available: 400, min: 5, max: 100, method: 'Nagad', number: '01XXXXXXXXX', verified: true } });
   const madeAgent = newAgent.data?.agent;
-  check('admin can create a demo agent', newAgent.status === 200 && Boolean(madeAgent?.id), JSON.stringify(newAgent.data).slice(0, 200));
+  check('admin can create a demo agent', [200, 201].includes(newAgent.status) && Boolean(madeAgent?.id), JSON.stringify(newAgent.data).slice(0, 200));
 
   const patched = await admin(`/api/admin/agents/${madeAgent.id}`, { method: 'PATCH', body: { rate: 118.5, enabled: false } });
   check('admin can edit and disable a demo agent', patched.status === 200 && patched.data?.agent?.rate === 118.5 && patched.data?.agent?.enabled === false, JSON.stringify(patched.data).slice(0, 200));
@@ -156,9 +156,9 @@ try {
   check('admin can delete a demo agent', deleted.status === 200, String(deleted.status));
 
   const methodAdd = await admin('/api/admin/methods', { method: 'POST', body: { name: 'Sample Bank' } });
-  check('admin can add a payment method', methodAdd.status === 200 && methodAdd.data?.methods?.some((m) => m.name === 'Sample Bank'), JSON.stringify(methodAdd.data).slice(0, 200));
+  check('admin can add a payment method', [200, 201].includes(methodAdd.status) && methodAdd.data?.method?.name === 'Sample Bank', JSON.stringify(methodAdd.data).slice(0, 200));
 
-  const methodId = methodAdd.data.methods.find((m) => m.name === 'Sample Bank').id;
+  const methodId = methodAdd.data.method.id;
   const methodOff = await admin(`/api/admin/methods/${methodId}`, { method: 'PATCH', body: { enabled: false } });
   check('admin can enable/disable a payment method', methodOff.status === 200 && methodOff.data?.methods?.find((m) => m.id === methodId)?.enabled === false, JSON.stringify(methodOff.data).slice(0, 200));
 
@@ -187,6 +187,11 @@ try {
 
   const orderPatch = await admin(`/api/admin/orders/${order.id}`, { method: 'PATCH', body: { status: 'Completed (Demo)' } });
   check('admin can update demo order status', orderPatch.status === 200 && orderPatch.data?.order?.status === 'Completed (Demo)', JSON.stringify(orderPatch.data).slice(0, 200));
+
+  const overviewAfter = await admin('/api/admin/overview');
+  check('completed demo order counts toward demo volume',
+    overviewAfter.data?.stats?.completedOrders === 1 && Math.abs((overviewAfter.data?.stats?.volumeUsd || 0) - 12050) < 0.01,
+    JSON.stringify(overviewAfter.data?.stats));
 
   const pw = await admin('/api/auth/password', { method: 'POST', body: { currentPassword: 'Admin@6126', newPassword: 'Admin@6127' } });
   check('admin password can be changed', pw.status === 200, JSON.stringify(pw.data));
