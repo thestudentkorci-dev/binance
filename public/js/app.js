@@ -26,6 +26,17 @@ route('404', pages.notFound, 'none');
 
 /* --------------------------------- boot ---------------------------------- */
 
+/* Path links like /admin6126 or /p2p must land on the matching hash route,
+   because the app itself routes on the hash. */
+function normalizePath() {
+  const raw = location.pathname.replace(/^\/+|\/+$/g, '');
+  if (!raw || location.hash) return;
+  const first = raw.split('/')[0].toLowerCase();
+  const key = first === 'admin6126' || first === 'admin' ? 'admin' : first;
+  if (!state.routes[key]) return;
+  history.replaceState(null, '', `/#/${key}`);
+}
+
 async function boot() {
   try {
     await refreshConfig();
@@ -36,6 +47,7 @@ async function boot() {
     return;
   }
   mountShell();
+  normalizePath();
   startRouter();
   if (state.config && state.config.maintenance) {
     toast('Maintenance mode is active — demo data may change.', 'err');
