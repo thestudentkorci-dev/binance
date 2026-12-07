@@ -258,6 +258,7 @@ const COLLECTIONS = {
       { k: 'price', t: 'number', label: 'Price (BDT)' },
       { k: 'change', t: 'number', label: '24H change %', step: '0.01' },
       { k: 'volume', t: 'number', label: '24H volume' },
+      { k: 'logoFileId', t: 'image', label: 'Asset logo', purpose: 'brand' },
       { k: 'color', t: 'color', label: 'Logo color' },
       { k: 'favoriteDefault', t: 'bool', label: 'In favorites by default' },
       { k: 'enabled', t: 'bool', label: 'Enabled' }
@@ -277,6 +278,8 @@ const COLLECTIONS = {
       { k: 'title', t: 'text', label: 'Headline' },
       { k: 'subtitle', t: 'text', label: 'Sub text' },
       { k: 'imageFileId', t: 'image', label: 'Background image', purpose: 'banner' },
+      { k: 'cta', t: 'text', label: 'Button text', ph: 'Deposit now' },
+      { k: 'ctaLink', t: 'text', label: 'Button link (route)', ph: 'deposit' },
       { k: 'tone', t: 'select', label: 'Theme', opts: [{ v: 'gold', l: 'Gold' }, { v: 'teal', l: 'Teal' }, { v: 'dark', l: 'Dark' }] },
       { k: 'order', t: 'number', label: 'Display order' },
       { k: 'enabled', t: 'bool', label: 'Enabled' }
@@ -584,9 +587,39 @@ async function renderDashboardSettings() {
   const vis = cfg.visibility || {};
   const labelFields = LABEL_KEYS.map(([k, label]) => ({ k, t: 'text', label }));
   const visFields = VISIBILITY_KEYS.map(([k, label]) => ({ k, t: 'bool', label }));
+  const theme = cfg.theme || {};
+  const themeFields = [
+    { k: 'bg', t: 'color', label: 'Main background' },
+    { k: 'card', t: 'color', label: 'Card background' },
+    { k: 'secondary', t: 'color', label: 'Secondary background' },
+    { k: 'accent', t: 'color', label: 'Primary yellow' },
+    { k: 'text', t: 'color', label: 'Primary text' },
+    { k: 'muted', t: 'color', label: 'Secondary text' },
+    { k: 'up', t: 'color', label: 'Positive green' },
+    { k: 'line', t: 'color', label: 'Border' }
+  ].map((f) => ({ ...f, nest: 'theme' }));
+  const header = cfg.header || {};
+  const headerFields = [
+    { k: 'search', t: 'bool', label: 'Search' },
+    { k: 'notifications', t: 'bool', label: 'Notifications' },
+    { k: 'support', t: 'bool', label: 'Support' },
+    { k: 'profile', t: 'bool', label: 'Profile' }
+  ].map((f) => ({ ...f, nest: 'header' }));
+  const quickField = { k: 'quickActions', t: 'json', label: 'Quick actions (JSON array)', hint: 'key = route (e.g. deposit, p2p?side=buy, transfer, more) · label · icon · enabled' };
+  const tabField = { k: 'marketTabs', t: 'json', label: 'Market tabs (JSON array)', hint: 'key = favorites | hot | gainers | losers | volume · label · enabled' };
   const main = $('#adminMain');
   main.innerHTML = `<div class="admin-head"><div><h2>Dashboard management</h2><p class="small muted">Button labels, card visibility and balance privacy</p></div></div>
     <form class="card tight" id="dashForm">
+      <div class="sec-head"><h3>${ico('grid', 16)} Theme colors</h3></div>
+      <div class="cols-2">${themeFields.map((f) => fieldHtml(f, theme[f.k] || '')).join('')}</div>
+      <div class="hr"></div>
+      <div class="sec-head"><h3>${ico('bell', 16)} Header items</h3></div>
+      <div class="cols-2">${headerFields.map((f) => fieldHtml(f, header[f.k] === undefined ? true : header[f.k])).join('')}</div>
+      <div class="hr"></div>
+      <div class="sec-head"><h3>${ico('zap', 16)} Quick actions & market tabs</h3></div>
+      ${fieldHtml(quickField, JSON.stringify(cfg.quickActions || [], null, 2))}
+      ${fieldHtml(tabField, JSON.stringify(cfg.marketTabs || [], null, 2))}
+      <div class="hr"></div>
       <div class="sec-head"><h3>${ico('home', 16)} Labels</h3></div>
       <div class="cols-2">${labelFields.map((f) => fieldHtml(f, labels[f.k] || '')).join('')}</div>
       <div class="hr"></div>
@@ -602,10 +635,27 @@ async function renderDashboardSettings() {
     labelFields.forEach((f) => { labelsBody[f.k] = $(`[name="${f.k}"]`, form).value; });
     const visBody = {};
     visFields.forEach((f) => { visBody[f.k] = $(`[name="${f.k}"]`, form).checked; });
+    const headerBody = {};
+    headerFields.forEach((f) => { headerBody[f.k] = $(`[name="${f.k}"]`, form).checked; });
+    const themeBody = {};
+    themeFields.forEach((f) => { themeBody[f.k] = $(`[name="${f.k}"]`, form).value; });
+    let quickActions;
+    let marketTabs;
+    try {
+      quickActions = JSON.parse($('[name="quickActions"]', form).value || '[]');
+      marketTabs = JSON.parse($('[name="marketTabs"]', form).value || '[]');
+    } catch {
+      toast('Quick actions and market tabs must be valid JSON', 'err');
+      return;
+    }
     try {
       await patchSettings({
         labels: labelsBody,
         visibility: visBody,
+        theme: themeBody,
+        header: headerBody,
+        quickActions,
+        marketTabs,
         balanceHiddenByDefault: $('[name="balanceHiddenByDefault"]', form).checked
       });
       await refreshConfig();
@@ -660,6 +710,7 @@ async function renderNavigation() {
     const body = nav.map((n, i) => ({
       key: $(`[data-key="${i}"]`, form).value.trim() || n.key,
       label: $(`[data-label="${i}"]`, form).value.trim() || n.label,
+      to: n.to || null,
       enabled: $(`[data-on="${i}"]`, form).checked
     })).filter((n) => n.key);
     try {
