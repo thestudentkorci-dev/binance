@@ -428,6 +428,31 @@ export function settleFrozen({ userId, asset, amount }) {
   return { ok: true };
 }
 
+/** Record a ledger row without changing available balance (used with freeze). */
+export function recordLedger({ userId, asset, delta = 0, type, ref, note, idemKey }) {
+  const data = getDb();
+  const user = data.users.find((u) => u.id === userId);
+  if (!user) return { ok: false, error: 'User not found' };
+  if (idemKey && data.idem[idemKey]) return { ok: true, duplicated: true, entry: data.idem[idemKey] };
+  const entry = {
+    id: newId('tx'),
+    userId,
+    asset,
+    delta: round(delta),
+    balance: round(num(user[asset === 'usd' ? 'usd' : 'bdt'])),
+    frozen: round(num(user[asset === 'usd' ? 'frozenUsd' : 'frozenBdt'])),
+    type,
+    ref: ref || '',
+    note: note || '',
+    at: new Date().toISOString()
+  };
+  data.ledger.unshift(entry);
+  data.ledger = data.ledger.slice(0, 4000);
+  if (idemKey) data.idem[idemKey] = entry;
+  persistNow();
+  return { ok: true, entry };
+}
+
 /* -------------------------------- files -------------------------------- */
 
 export function saveFile({ ownerId, purpose, name, mime, buffer }) {
