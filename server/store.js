@@ -120,21 +120,21 @@ function seedAgents() {
 
 function seedMarkets() {
   return [
-    { id: 'usd', symbol: 'USD', name: 'US Dollar', price: 121.2, change: 0.42, volume: 4820000, color: '#26A17B', enabled: true, favoriteDefault: true },
-    { id: 'usdt', symbol: 'USDT', name: 'Tether USD', price: 121.05, change: 0.18, volume: 3260000, color: '#26A17B', enabled: true, favoriteDefault: true },
-    { id: 'usdc', symbol: 'USDC', name: 'USD Coin', price: 120.98, change: -0.11, volume: 1980000, color: '#2775CA', enabled: true, favoriteDefault: false },
-    { id: 'eur', symbol: 'EUR', name: 'Euro', price: 131.4, change: 0.73, volume: 1420000, color: '#4A8CF7', enabled: true, favoriteDefault: false },
-    { id: 'gbp', symbol: 'GBP', name: 'British Pound', price: 153.8, change: -0.36, volume: 980000, color: '#8C3494', enabled: true, favoriteDefault: false },
-    { id: 'aed', symbol: 'AED', name: 'UAE Dirham', price: 33.02, change: 0.09, volume: 640000, color: '#2E9E5B', enabled: true, favoriteDefault: false },
-    { id: 'sar', symbol: 'SAR', name: 'Saudi Riyal', price: 32.31, change: -0.22, volume: 410000, color: '#F0B90B', enabled: true, favoriteDefault: false }
+    { id: 'usd', symbol: 'USD', name: 'US Dollar', price: 121.2, change: 0.42, volume: 4820000, color: '#26A17B', logoFileId: null, enabled: true, favoriteDefault: true },
+    { id: 'usdt', symbol: 'USDT', name: 'Tether USD', price: 121.05, change: 0.18, volume: 3260000, color: '#26A17B', logoFileId: null, enabled: true, favoriteDefault: true },
+    { id: 'usdc', symbol: 'USDC', name: 'USD Coin', price: 120.98, change: -0.11, volume: 1980000, color: '#2775CA', logoFileId: null, enabled: true, favoriteDefault: false },
+    { id: 'eur', symbol: 'EUR', name: 'Euro', price: 131.4, change: 0.73, volume: 1420000, color: '#4A8CF7', logoFileId: null, enabled: true, favoriteDefault: false },
+    { id: 'gbp', symbol: 'GBP', name: 'British Pound', price: 153.8, change: -0.36, volume: 980000, color: '#8C3494', logoFileId: null, enabled: true, favoriteDefault: false },
+    { id: 'aed', symbol: 'AED', name: 'UAE Dirham', price: 33.02, change: 0.09, volume: 640000, color: '#2E9E5B', logoFileId: null, enabled: true, favoriteDefault: false },
+    { id: 'sar', symbol: 'SAR', name: 'Saudi Riyal', price: 32.31, change: -0.22, volume: 410000, color: '#F0B90B', logoFileId: null, enabled: true, favoriteDefault: false }
   ];
 }
 
 function seedBanners() {
   return [
-    { id: 'bn_1', title: 'Zero-fee USD deposits this week', subtitle: 'Top up your demo wallet with bKash, Nagad or Rocket in seconds.', imageFileId: null, tone: 'gold', enabled: true, order: 1 },
-    { id: 'bn_2', title: 'P2P rates from 120.10 BDT', subtitle: 'Compare verified merchants and lock the best demo rate.', imageFileId: null, tone: 'dark', enabled: true, order: 2 },
-    { id: 'bn_3', title: 'Refer a friend, earn demo bonus', subtitle: 'Verified accounts receive a one-time demo credit from the admin panel.', imageFileId: null, tone: 'teal', enabled: true, order: 3 }
+    { id: 'bn_1', title: 'Zero-fee USD deposits this week', subtitle: 'Top up your demo wallet with bKash, Nagad or Rocket in seconds.', imageFileId: null, cta: 'Deposit now', ctaLink: 'deposit', tone: 'gold', enabled: true, order: 1 },
+    { id: 'bn_2', title: 'P2P rates from 120.10 BDT', subtitle: 'Compare verified merchants and lock the best demo rate.', imageFileId: null, cta: 'Open P2P', ctaLink: 'p2p', tone: 'dark', enabled: true, order: 2 },
+    { id: 'bn_3', title: 'Refer a friend, earn demo bonus', subtitle: 'Verified accounts receive a one-time demo credit from the admin panel.', imageFileId: null, cta: 'Invite friends', ctaLink: 'profile', tone: 'teal', enabled: true, order: 3 }
   ];
 }
 
@@ -215,6 +215,10 @@ function normalize(data) {
   out.settings = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
   out.settings.labels = { ...DEFAULT_SETTINGS.labels, ...((data.settings || {}).labels || {}) };
   out.settings.visibility = { ...DEFAULT_SETTINGS.visibility, ...((data.settings || {}).visibility || {}) };
+  out.settings.theme = { ...DEFAULT_SETTINGS.theme, ...((data.settings || {}).theme || {}) };
+  out.settings.header = { ...DEFAULT_SETTINGS.header, ...((data.settings || {}).header || {}) };
+  out.settings.quickActions = Array.isArray((data.settings || {}).quickActions) && data.settings.quickActions.length ? data.settings.quickActions : DEFAULT_SETTINGS.quickActions.map((q) => ({ ...q }));
+  out.settings.marketTabs = Array.isArray((data.settings || {}).marketTabs) && data.settings.marketTabs.length ? data.settings.marketTabs : DEFAULT_SETTINGS.marketTabs.map((t) => ({ ...t }));
   out.settings.nav = Array.isArray((data.settings || {}).nav) && data.settings.nav.length ? data.settings.nav : DEFAULT_SETTINGS.nav.map((n) => ({ ...n }));
   out.idem = data.idem && typeof data.idem === 'object' ? data.idem : {};
   out.audit = out.audit.slice(0, 800);
@@ -344,6 +348,7 @@ export function publicMarket(m) {
     change: round(m.change),
     volume: num(m.volume),
     color: m.color || '#F0B90B',
+    logoFileId: m.logoFileId || null,
     enabled: Boolean(m.enabled)
   };
 }
