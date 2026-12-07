@@ -119,18 +119,27 @@ function fieldHtml(f, v) {
     return `<option value="${esc(val)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(lab)}</option>`;
   }).join('')}</select></div>`;
   }
+  if (f.t === 'json') return `<div class="field"><label for="${id}">${esc(f.label)}</label><textarea id="${id}" name="${f.k}" rows="7" spellcheck="false" style="font-family:ui-monospace,Menlo,monospace;font-size:12px">${esc(v == null ? '' : v)}</textarea>${f.hint ? `<p class="tiny muted">${esc(f.hint)}</p>` : ''}</div>`;
   return `<div class="field"><label for="${id}">${esc(f.label)}</label><input id="${id}" name="${f.k}" value="${v == null ? '' : esc(v)}" placeholder="${esc(f.ph || '')}"></div>`;
 }
 
 function collect(form, fields) {
   const out = {};
+  const put = (f, value) => {
+    if (!f.nest) { out[f.k] = value; return; }
+    out[f.nest] = { ...(out[f.nest] || {}), [f.k]: value };
+  };
   fields.forEach((f) => {
     const input = $(`[name="${f.k}"]`, form);
     if (!input) return;
-    if (f.t === 'bool') out[f.k] = input.checked;
-    else if (f.t === 'number') out[f.k] = input.value === '' ? 0 : Number(input.value);
-    else if (f.t === 'list') out[f.k] = String(input.value || '').split(',').map((s) => s.trim()).filter(Boolean);
-    else out[f.k] = input.value;
+    if (f.t === 'bool') put(f, input.checked);
+    else if (f.t === 'number') put(f, input.value === '' ? 0 : Number(input.value));
+    else if (f.t === 'list') put(f, String(input.value || '').split(',').map((s) => s.trim()).filter(Boolean));
+    else if (f.t === 'json') {
+      const raw = String(input.value || '').trim();
+      if (!raw) return;
+      put(f, JSON.parse(raw));
+    } else put(f, input.value);
   });
   return out;
 }
