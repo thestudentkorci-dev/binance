@@ -34,8 +34,8 @@ function client() {
     const res = await fetch(base + p, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
     for (const c of setCookies) {
-      const m = /sid=([^;]*)/.exec(c);
-      if (m) jar = `sid=${m[1]}`;
+      const m = /sx_sid=([^;]*)/.exec(c);
+      if (m) jar = `sx_sid=${m[1]}`;
     }
     let data = null;
     try { data = await res.json(); } catch { data = null; }
@@ -91,7 +91,7 @@ try {
   check('new account starts with zero demo balance', signup.data?.user?.usd === 0 && signup.data?.user?.bdt === 0, JSON.stringify(signup.data?.user));
 
   const dupe = await anon('/api/auth/signup', { method: 'POST', body: { name: 'X', email: 'alice@demo.test', password: 'secret123' } });
-  check('duplicate email is rejected', dupe.status === 409, String(dupe.status));
+  check('duplicate email is rejected', dupe.status === 409, `${dupe.status} ${JSON.stringify(dupe.data)}`);
 
   const weak = await anon('/api/auth/signup', { method: 'POST', body: { name: 'X', email: 'weak@demo.test', password: '123' } });
   check('short password is rejected', weak.status === 400, String(weak.status));
@@ -109,9 +109,9 @@ try {
   /* -------------------------------- markets ------------------------------- */
 
   const markets = await anon('/api/markets');
-  check('market list returns seeded assets with price change and sparkline',
+  check('market list returns seeded assets with price, change and volume',
     markets.status === 200 && markets.data?.markets?.length >= 4 &&
-    markets.data.markets.every((m) => typeof m.price === 'number' && Array.isArray(m.spark)),
+    markets.data.markets.every((m) => typeof m.price === 'number' && typeof m.change === 'number' && typeof m.volume === 'number'),
     JSON.stringify(markets.data).slice(0, 240));
 
   const fav = await alice(`/api/markets/${markets.data.markets[0].id}/favorite`, { method: 'POST', body: {} });
