@@ -163,6 +163,40 @@ try {
   const visibility = await admin('/api/admin/settings', { method: 'PATCH', body: { visibility: { banner: false, favorites: true }, labels: { buy: 'Buy USD', sell: 'Sell USD' } } });
   check('admin can toggle dashboard sections and button labels', visibility.status === 200 && visibility.data?.config?.visibility?.banner === false, JSON.stringify(visibility.data?.config?.visibility));
 
+  const dashSave = await admin('/api/admin/settings', {
+    method: 'PATCH',
+    body: {
+      theme: { accent: '#FCD535', bg: '#0B0E11', card: '#181A20', line: '#2B3139' },
+      header: { search: true, notifications: false, support: true, profile: true },
+      quickActions: [
+        { key: 'deposit', label: 'Deposit', icon: 'deposit', enabled: true },
+        { key: 'buy', label: 'Buy USD', icon: 'buy', enabled: true },
+        { key: 'sell', label: 'Sell USD', icon: 'sell', enabled: true },
+        { key: 'transfer', label: 'Transfer', icon: 'transfer', enabled: true },
+        { key: 'more', label: 'More', icon: 'more', enabled: true },
+        { key: 'withdraw', label: 'Withdraw', icon: 'withdraw', enabled: false }
+      ],
+      marketTabs: [
+        { key: 'favorites', label: 'Favorites', enabled: true },
+        { key: 'hot', label: 'Hot', enabled: true },
+        { key: 'gainers', label: 'Gainers', enabled: true },
+        { key: 'losers', label: 'Losers', enabled: true },
+        { key: 'volume', label: '24H Volume', enabled: true }
+      ]
+    }
+  });
+  check('admin can save theme colours, header items, quick actions and market tabs',
+    dashSave.status === 200 && dashSave.data?.config?.theme?.accent === '#FCD535' && dashSave.data?.config?.header?.notifications === false,
+    JSON.stringify(dashSave.data?.config?.theme || dashSave.data).slice(0, 240));
+
+  const dashPublic = await anon('/api/config');
+  const pubQuick = dashPublic.data?.config?.quickActions || [];
+  const pubTabs = dashPublic.data?.config?.marketTabs || [];
+  check('saved quick actions reach the public dashboard config',
+    pubQuick.length === 6 && pubQuick[4].label === 'More' && pubQuick[5].enabled === false, JSON.stringify(pubQuick).slice(0, 240));
+  check('saved market tabs reach the public dashboard config',
+    pubTabs.length === 5 && pubTabs[4].label === '24H Volume', JSON.stringify(pubTabs).slice(0, 200));
+
   const depApprove = await admin(`/api/admin/deposits/${dep.id}/approve`, { method: 'POST', body: {} });
   check('admin approval of a deposit returns a reviewed row', depApprove.status === 200 && /Approved/.test(JSON.stringify(depApprove.data)), JSON.stringify(depApprove.data).slice(0, 240));
 
