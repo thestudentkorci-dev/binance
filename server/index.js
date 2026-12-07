@@ -914,29 +914,16 @@ function adminSettings(ctx) {
     s.header = { ...s.header, ...header };
   }
   if (Array.isArray(body.quickActions)) {
-    s.quickActions = body.quickActions.slice(0, 6).map((q) => ({
-      key: str(q.key, 40),
-      label: str(q.label, 24),
-      icon: str(q.icon || 'more', 20),
-      enabled: q.enabled !== false
-    }));
-  }
-  if (Array.isArray(body.marketTabs)) {
-    s.marketTabs = body.marketTabs.slice(0, 6).map((t) => ({
-      key: str(t.key, 20),
-      label: str(t.label, 24),
-      enabled: t.enabled !== false
-    }));
-  }
-  if (Array.isArray(body.quickActions)) {
     s.quickActions = body.quickActions
-      .map((q) => ({ key: str(q.key, 60), label: str(q.label, 20), icon: str(q.icon, 20) || 'more', enabled: q.enabled !== false }))
-      .filter((q) => q.key && q.label);
+      .map((q) => ({ key: str(q.key, 60), label: str(q.label, 24), icon: str(q.icon, 20) || 'more', enabled: q.enabled !== false }))
+      .filter((q) => q.key && q.label)
+      .slice(0, 6);
   }
   if (Array.isArray(body.marketTabs)) {
     s.marketTabs = body.marketTabs
       .map((t) => ({ key: str(t.key, 20), label: str(t.label, 24), enabled: t.enabled !== false }))
-      .filter((t) => t.key && t.label);
+      .filter((t) => t.key && t.label)
+      .slice(0, 6);
   }
   if (Array.isArray(body.nav)) s.nav = body.nav.map((n) => ({
     key: str(n.key, 20),
