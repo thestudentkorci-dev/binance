@@ -43,7 +43,11 @@ function toast(t) {
   clearTimeout(toast._t);
   toast._t = setTimeout(() => x.classList.remove('show'), 2400);
 }
-function go(p) { location.hash = p; }
+function go(p) {
+  // Re-render even when the hash is unchanged (e.g. admin login on /#admin6126).
+  if (location.hash.slice(1) === p) { page(); return; }
+  location.hash = p;
+}
 function applyConfig(cfg) {
   if (!cfg) return;
   state.config = { ...state.config, ...cfg };
