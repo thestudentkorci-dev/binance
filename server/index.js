@@ -799,6 +799,16 @@ function adminCreate(ctx) {
   if (!spec) throw new HttpError(400, 'This collection does not support adding rows');
   const db = store.getDb();
   const row = { id: store.newId(spec.prefix), ...coerce(spec, ctx.body) };
+  // A row created from the admin panel is live by default unless the admin
+  // explicitly created it disabled (the panel sends the switch value).
+  if ('enabled' in spec.fields && !('enabled' in ctx.body)) row.enabled = true;
+  if (name === 'banners' && !row.order) row.order = db.banners.length + 1;
+  if (name === 'agents') {
+    if (!row.side) row.side = 'both';
+    if (!row.success) row.success = 98;
+    if (!row.color) row.color = '#fcd535';
+  }
+  if (name === 'notifications' && !row.audience) row.audience = 'all';
   if (name === 'users') {
     if (!row.email || !EMAIL_RE.test(row.email)) throw new HttpError(400, 'Valid email required');
     if (db.users.some((u) => u.email === row.email.toLowerCase())) throw new HttpError(409, 'Email already exists');

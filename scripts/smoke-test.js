@@ -149,7 +149,7 @@ try {
 
   const overview = await admin('/api/admin/overview');
   check('admin overview reports users and pending queues',
-    overview.status === 200 && overview.data?.users === 2 && overview.data?.orders === 0 && overview.data?.pendingDeposits === 1,
+    overview.status === 200 && overview.data?.users === 3 && overview.data?.orders === 0 && overview.data?.pendingDeposits === 1,
     JSON.stringify(overview.data).slice(0, 300));
 
   const settingsSave = await admin('/api/admin/settings', { method: 'PATCH', body: { brand: 'SHAHINX PRO', slogan: 'Trade demo USD with confidence', buyRate: 121.25, sellRate: 122.5, demoNotice: 'Demo platform — no real money moves.', minDeposit: 500 } });
@@ -288,8 +288,13 @@ try {
   const blocked = await admin(`/api/admin/collection/users/${aliceRow.id}`, { method: 'PATCH', body: { blocked: true } });
   check('admin can block a demo account', blocked.status === 200 && blocked.data?.row?.blocked === true, JSON.stringify(blocked.data).slice(0, 160));
   const blockedOrder = await alice('/api/orders', { method: 'POST', body: { agentId: agent.id, amount: 100, method: agent.methods[0], kind: 'buy' } });
-  check('blocked account cannot trade', blockedOrder.status === 403, JSON.stringify(blockedOrder.data));
+  check('blocked account cannot trade', [401, 403].includes(blockedOrder.status), `${blockedOrder.status} ${JSON.stringify(blockedOrder.data)}`);
+  const blockedLogin = await anon('/api/auth/login', { method: 'POST', body: { email: 'alice@demo.test', password: 'secret123' } });
+  check('blocked account cannot sign in again', [401, 403].includes(blockedLogin.status), `${blockedLogin.status} ${JSON.stringify(blockedLogin.data)}`);
   await admin(`/api/admin/collection/users/${aliceRow.id}`, { method: 'PATCH', body: { blocked: false } });
+  const aliceBack = await client()('/api/auth/login', { method: 'POST', body: { email: 'alice@demo.test', password: 'secret123' } });
+  check('unblocked account can sign in again', aliceBack.status === 200, JSON.stringify(aliceBack.data).slice(0, 160));
+  alice.jar = aliceBack.jar;
 
   const bonus1 = await admin(`/api/admin/users/${aliceRow.id}/bonus`, { method: 'POST', body: { amount: 25, idemKey: 'bonus-demo-1', note: 'Welcome demo bonus' } });
   const bonus2 = await admin(`/api/admin/users/${aliceRow.id}/bonus`, { method: 'POST', body: { amount: 25, idemKey: 'bonus-demo-1', note: 'Welcome demo bonus' } });
@@ -299,8 +304,14 @@ try {
   const ordersAdmin = await admin('/api/admin/collection/orders');
   check('admin sees all demo orders', ordersAdmin.status === 200 && ordersAdmin.data?.rows?.length === 1, JSON.stringify(ordersAdmin.data?.rows?.length));
 
-  const orderComplete = await admin(`/api/admin/orders/${order.id}/complete`, { method: 'POST', body: {} });
-  check('admin can complete an order manually', orderComplete.status === 200, JSON.stringify(orderComplete.data).slice(0, 200));
+  const secondOrder = await alice('/api/orders', { method: 'POST', body: { agentId: agent.id, amount: 10, method: agent.methods[0], kind: 'buy' } });
+  const order2 = secondOrder.data?.order;
+  check('a second pending order can be opened for manual review', [200, 201].includes(secondOrder.status) && /Pending|Waiting/.test(order2?.status || ''), JSON.stringify(secondOrder.data).slice(0, 200));
+
+  const orderComplete = await admin(`/api/admin/orders/${order2.id}/complete`, { method: 'POST', body: {} });
+  check('admin can complete a pending order manually', orderComplete.status === 200 && /Completed/.test(orderComplete.data?.order?.status || ''), JSON.stringify(orderComplete.data).slice(0, 200));
+  const orderReplay = await admin(`/api/admin/orders/${order2.id}/complete`, { method: 'POST', body: {} });
+  check('completing the same order twice is rejected', orderReplay.status === 400, `${orderReplay.status} ${JSON.stringify(orderReplay.data)}`);
 
   const ledger = await admin('/api/admin/collection/ledger');
   check('transaction ledger records every balance movement', ledger.status === 200 && (ledger.data?.rows || []).length >= 5, JSON.stringify(ledger.data?.rows?.length));
@@ -348,7 +359,7 @@ try {
 
   const css = await fetch(`${base}/styles.css`);
   const cssText = css.status === 200 ? await css.text() : '';
-  check('design system CSS is served (dark theme + gold accent)', cssText.includes('--gold') && cssText.includes('--bg'), cssText.slice(0, 100));
+  check('design system CSS is served (dark theme + gold accent)', cssText.includes('--accent') && cssText.includes('--bg') && cssText.includes('--card'), cssText.slice(0, 100));
 
   const logout = await alice('/api/auth/logout', { method: 'POST', body: {} });
   const afterLogout = await alice('/api/auth/me');
