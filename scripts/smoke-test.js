@@ -160,7 +160,7 @@ try {
 
   const methodId = methodAdd.data.method.id;
   const methodOff = await admin(`/api/admin/methods/${methodId}`, { method: 'PATCH', body: { enabled: false } });
-  check('admin can enable/disable a payment method', methodOff.status === 200 && methodOff.data?.methods?.find((m) => m.id === methodId)?.enabled === false, JSON.stringify(methodOff.data).slice(0, 200));
+  check('admin can enable/disable a payment method', methodOff.status === 200 && methodOff.data?.method?.enabled === false, JSON.stringify(methodOff.data).slice(0, 200));
 
   const methodDel = await admin(`/api/admin/methods/${methodId}`, { method: 'DELETE' });
   check('admin can delete a payment method', methodDel.status === 200 && !methodDel.data?.methods?.some((m) => m.id === methodId), String(methodDel.status));
@@ -190,7 +190,7 @@ try {
 
   const overviewAfter = await admin('/api/admin/overview');
   check('completed demo order counts toward demo volume',
-    overviewAfter.data?.stats?.completedOrders === 1 && Math.abs((overviewAfter.data?.stats?.volumeUsd || 0) - 12050) < 0.01,
+    overviewAfter.data?.stats?.completedOrders === 1 && Math.abs((overviewAfter.data?.stats?.volumeUsd || 0) - 100) < 0.01 && Math.abs((overviewAfter.data?.stats?.volumeBdt || 0) - 12050) < 0.01,
     JSON.stringify(overviewAfter.data?.stats));
 
   const pw = await admin('/api/auth/password', { method: 'POST', body: { currentPassword: 'Admin@6126', newPassword: 'Admin@6127' } });
@@ -199,8 +199,11 @@ try {
   const relogin = await client()('/api/auth/login', { method: 'POST', body: { email: 'admin@test.demo', password: 'Admin@6127' } });
   check('new admin password works and old one no longer does', relogin.status === 200 && relogin.data?.user?.role === 'admin', JSON.stringify(relogin.data).slice(0, 200));
 
-  const pathTraversal = await anon('/api/files/..%2F..%2Fdb.json');
+  const pathTraversal = await user('/api/files/..%2F..%2Fdb.json');
   check('file storage rejects path traversal', pathTraversal.status === 404 || pathTraversal.status === 400, String(pathTraversal.status));
+
+  const otherFile = await anon(`/api/files/${slip.data.order.slipFileId}`);
+  check('stored files are not readable without a session', [401, 403, 404].includes(otherFile.status), String(otherFile.status));
 
   const index = await anon('/');
   const indexHtml = index.status === 200 ? await (await fetch(`${base}/`)).text() : '';
