@@ -304,7 +304,7 @@ try {
   const ordersAdmin = await admin('/api/admin/collection/orders');
   check('admin sees all demo orders', ordersAdmin.status === 200 && ordersAdmin.data?.rows?.length === 1, JSON.stringify(ordersAdmin.data?.rows?.length));
 
-  const secondOrder = await alice('/api/orders', { method: 'POST', body: { agentId: agent.id, amount: 10, method: agent.methods[0], kind: 'buy' } });
+  const secondOrder = await alice('/api/orders', { method: 'POST', body: { agentId: agent.id, amount: 50, method: agent.methods[0], kind: 'buy' } });
   const order2 = secondOrder.data?.order;
   check('a second pending order can be opened for manual review', [200, 201].includes(secondOrder.status) && /Pending|Waiting/.test(order2?.status || ''), JSON.stringify(secondOrder.data).slice(0, 200));
 
