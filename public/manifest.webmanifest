@@ -1,0 +1,26 @@
+{
+  "name": "ShahinX Exchange — USD Exchange Platform",
+  "short_name": "ShahinX",
+  "description": "Demo-only USD exchange platform: P2P marketplace, wallet, KYC and admin control center.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#0B0E11",
+  "theme_color": "#0B0E11",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["finance", "business"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Buy USD", "short_name": "Buy", "url": "/#/p2p/buy" },
+    { "name": "Wallet", "short_name": "Wallet", "url": "/#/wallet" },
+    { "name": "Deposit", "short_name": "Deposit", "url": "/#/deposit" }
+  ]
+}
