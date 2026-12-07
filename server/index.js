@@ -998,6 +998,15 @@ function adminPassword(ctx) {
 
 /* --------------------------------- router ------------------------------- */
 
+/* Bootstrap payload for the installable shell: the brand is mirrored at the
+   top level so lightweight clients (service worker, embeds, install prompt)
+   can read the platform identity without parsing the full settings object.
+   `config` keeps the complete public settings and `user` the current session. */
+function bootstrapPayload(ctx) {
+  const config = publicConfig();
+  return { brand: config.brand, config, user: ctx.user ? store.publicUser(ctx.user) : null };
+}
+
 const routes = [];
 function on(method, pattern, handler) {
   routes.push({ method, parts: pattern.split('/').filter(Boolean), handler });
