@@ -1004,7 +1004,7 @@ function on(method, pattern, handler) {
 }
 
 on('GET', '/api/health', (ctx) => json(ctx.res, 200, { ok: true, mode: 'demo', service: 'shahinx', time: now() }));
-on('GET', '/api/config', (ctx) => json(ctx.res, 200, { config: publicConfig(), user: ctx.user ? store.publicUser(ctx.user) : null }));
+on('GET', '/api/config', (ctx) => json(ctx.res, 200, bootstrapPayload(ctx)));
 on('POST', '/api/auth/signup', signup);
 on('POST', '/api/auth/login', login);
 on('POST', '/api/auth/logout', logout);
