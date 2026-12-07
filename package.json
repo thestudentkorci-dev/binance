@@ -1,0 +1,15 @@
+{
+  "name": "shahin-usd-exchange-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SHAHIN USD EXCHANGE — demo-only P2P exchange with AppJet backend, auth, storage and admin panel",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js",
+    "check": "node scripts/smoke-test.js"
+  }
+}
