@@ -41,7 +41,32 @@ const DEFAULT_SETTINGS = {
   brand: 'SHAHINX',
   fullName: 'ShahinX Exchange',
   slogan: 'USD Exchange & P2P Marketplace',
-  accent: '#F0B90B',
+  accent: '#FCD535',
+  theme: {
+    bg: '#0B0E11',
+    card: '#181A20',
+    secondary: '#1E2329',
+    accent: '#FCD535',
+    text: '#FFFFFF',
+    muted: '#848E9C',
+    up: '#0ECB81',
+    line: '#2B3139'
+  },
+  header: { search: true, notifications: true, support: true, profile: true },
+  quickActions: [
+    { key: 'deposit', label: 'Deposit', icon: 'deposit', enabled: true },
+    { key: 'p2p?side=buy', label: 'Buy USD', icon: 'buy', enabled: true },
+    { key: 'p2p?side=sell', label: 'Sell USD', icon: 'sell', enabled: true },
+    { key: 'transfer', label: 'Transfer', icon: 'transfer', enabled: true },
+    { key: 'more', label: 'More', icon: 'more', enabled: true }
+  ],
+  marketTabs: [
+    { key: 'favorites', label: 'Favorites', enabled: true },
+    { key: 'hot', label: 'Hot', enabled: true },
+    { key: 'gainers', label: 'Gainers', enabled: true },
+    { key: 'losers', label: 'Losers', enabled: true },
+    { key: 'volume', label: '24H Volume', enabled: true }
+  ],
   demoNotice: 'Experimental demo platform. No real money is charged, paid out or transferred.',
   supportEmail: 'support@shahinx.demo',
   supportPhone: '+880 1700 000000',
@@ -60,9 +85,9 @@ const DEFAULT_SETTINGS = {
   nav: [
     { key: 'home', label: 'Home', enabled: true },
     { key: 'markets', label: 'Markets', enabled: true },
-    { key: 'p2p', label: 'P2P', enabled: true },
-    { key: 'wallet', label: 'Wallet', enabled: true },
-    { key: 'profile', label: 'Profile', enabled: true }
+    { key: 'trade', label: 'Trade', to: 'p2p', enabled: true },
+    { key: 'orders', label: 'Orders', enabled: true },
+    { key: 'wallet', label: 'Wallet', enabled: true }
   ]
 };
 
